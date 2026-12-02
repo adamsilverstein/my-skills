@@ -34,6 +34,7 @@ Skills are reusable prompts and workflows that extend Claude Code's capabilities
 | [pr-status-review](./claude-code-skills/pr-status-review/SKILL.md) | Review your open PRs in a status table (CI, mergeability, feedback) and suggest what to work on next; optionally sorts unanswered comments and failing CI checks with the Jev model |
 | [commit](./claude-code-skills/commit/SKILL.md) | Create atomic commits with clear, descriptive messages following WordPress core style |
 | [web-performance-tuner](./claude-code-skills/web-performance-tuner/SKILL.md) | Diagnose and fix web performance issues with measurable validation |
+| [sandburg](./claude-code-skills/sandburg/SKILL.md) | Run and check a local Node web project end to end with Sandburg (its own dev server in a browser tab, Playwright checks), without installing anything in the project or taking a port |
 | [wp-admin-tester](./claude-code-skills/wp-admin-tester/SKILL.md) | Debug and test wp-admin flows locally: REST API, browser automation, PHP/JS log capture |
 | [wp-cli](./claude-code-skills/wp-cli/SKILL.md) | Manage WordPress installations using WP-CLI commands |
 | [worktrunk](./claude-code-skills/worktrunk/SKILL.md) | Manage git worktrees with Worktrunk (wt CLI): parallel agents, hooks, merge workflows |
