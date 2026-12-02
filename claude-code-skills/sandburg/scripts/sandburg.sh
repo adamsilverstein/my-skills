@@ -8,23 +8,34 @@
 # Usage:
 #   sandburg.sh setup                 Install or repair Sandburg, Playwright and Chromium
 #   sandburg.sh update                Move to the latest Sandburg release
-#   sandburg.sh last                  Print a digest of the newest run's result.json
+#   sandburg.sh last [dir]            Print a digest of the newest finished run, in the
+#                                     default runs directory or in dir (a run or an --out)
 #   sandburg.sh clean                 Delete stored runs and batches (keeps the caches)
 #   sandburg.sh <command> [args...]   Any Sandburg command: run, batch, open, serve, snapshot, compare
 #
-# Paths (the project, --checks, --report) are resolved against the directory
-# the script is called from. Results go to $SANDBURG_HOME/.sandburg/runs.
+# Paths (the project, --checks, --report, --out) are resolved against the
+# directory the script is called from. Results go to $SANDBURG_HOME/.sandburg/runs.
+#
+# Exit codes: Sandburg's own (0 passed, 1 a check failed, 2 the run did not
+# reach the checks), plus 64 for a usage error and 3 when the wrapper could not
+# start Sandburg (no Node 24, a failed install). Both print a "sandburg.sh:"
+# line on stderr and write no result.
 #
 # Environment:
-#   SANDBURG_HOME   Where Sandburg and its caches live (default ~/.sandburg)
+#   SANDBURG_HOME   Where Sandburg, its Chromium and caches live (default ~/.sandburg)
 
 set -euo pipefail
 
-SANDBURG_HOME="${SANDBURG_HOME:-$HOME/.sandburg}"
 MIN_NODE=24
 CALLER_DIR="$PWD"
+SANDBURG_HOME="${SANDBURG_HOME:-$HOME/.sandburg}"
+# The script changes into the home, so a relative home must be made absolute first.
+case "$SANDBURG_HOME" in /*) ;; *) SANDBURG_HOME="$CALLER_DIR/$SANDBURG_HOME" ;; esac
+# Keep Chromium in the home too, for both the install and every launch.
+export PLAYWRIGHT_BROWSERS_PATH="$SANDBURG_HOME/browsers"
 
-die() { echo "sandburg.sh: $1" >&2; exit 2; }
+die() { echo "sandburg.sh: $1" >&2; exit 3; }
+usage_error() { echo "sandburg.sh: $1" >&2; exit 64; }
 
 node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 
@@ -50,13 +61,21 @@ playwright_version() {
 		"$SANDBURG_HOME/node_modules/sandburg/package.json"
 }
 
-setup() {
+# Sandburg alone, enough for `serve`, which drives no browser.
+install_sandburg() {
 	local spec="${1:-sandburg}"
 	mkdir -p "$SANDBURG_HOME"
+	(
+		cd "$SANDBURG_HOME"
+		[ -f package.json ] || echo '{"name":"sandburg-home","private":true}' >package.json
+		echo "sandburg.sh: installing $spec in $SANDBURG_HOME" >&2
+		npm install --silent --no-fund --no-audit "$spec" >&2
+	) || die "could not install $spec"
+}
+
+setup() {
+	install_sandburg "${1:-sandburg}"
 	cd "$SANDBURG_HOME"
-	[ -f package.json ] || echo '{"name":"sandburg-home","private":true}' >package.json
-	echo "sandburg.sh: installing $spec in $SANDBURG_HOME" >&2
-	npm install --silent --no-fund --no-audit "$spec" >&2
 	local pw
 	pw="$(playwright_version)"
 	npm install --silent --no-fund --no-audit "@playwright/test@$pw" "playwright-core@$pw" >&2
@@ -65,10 +84,20 @@ setup() {
 	echo "sandburg.sh: ready (sandburg $(node -p 'require("./node_modules/sandburg/package.json").version'), Playwright $pw)" >&2
 }
 
+has_sandburg() { [ -f "$SANDBURG_HOME/node_modules/sandburg/package.json" ]; }
+
+# The marker alone is not enough: the browser itself may have been deleted since.
+chromium_present() {
+	local exe
+	exe="$(cd "$SANDBURG_HOME" && node -p 'require("playwright-core").chromium.executablePath()' 2>/dev/null)" &&
+		[ -n "$exe" ] && [ -e "$exe" ]
+}
+
 is_ready() {
-	[ -f "$SANDBURG_HOME/node_modules/sandburg/package.json" ] &&
+	has_sandburg &&
 		[ -d "$SANDBURG_HOME/node_modules/playwright-core" ] &&
-		[ "$(cat "$SANDBURG_HOME/.chromium-for-playwright" 2>/dev/null)" = "$(playwright_version)" ]
+		[ "$(cat "$SANDBURG_HOME/.chromium-for-playwright" 2>/dev/null)" = "$(playwright_version)" ] &&
+		chromium_present
 }
 
 abspath() {
@@ -81,8 +110,25 @@ abspath() {
 # Digest of one run's result.json: what an agent needs to act on a failure,
 # without the full console and network logs.
 LAST_JS='
-const dir = process.argv[1];
-const r = JSON.parse(require("fs").readFileSync(dir + "/result.json", "utf8"));
+const fs = require("fs");
+const path = require("path");
+// A run directory, or a directory of runs: take its newest finished run. A run
+// still in progress (such as an open window) has no result.json yet.
+const readResult = (d) => {
+	try { return JSON.parse(fs.readFileSync(path.join(d, "result.json"), "utf8")); } catch { return null; }
+};
+let dir = process.argv[1];
+let r = readResult(dir);
+if (!r) {
+	const runs = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
+		.map((e) => path.join(dir, e.name))
+		.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+	dir = runs.find((d) => (r = readResult(d)));
+	if (!dir) {
+		console.error("sandburg.sh: no finished run in " + process.argv[1]);
+		process.exit(3);
+	}
+}
 const out = {
 	status: r.status,
 	project: r.project && r.project.path,
@@ -102,26 +148,30 @@ console.log(JSON.stringify(out, null, 2));
 
 [ $# -ge 1 ] || { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; exit 64; }
 
-ensure_node
-
+# Neither of these runs Sandburg, so neither needs Node 24.
 case "$1" in
-	setup) setup; exit 0 ;;
-	update) setup sandburg@latest; exit 0 ;;
 	clean)
 		rm -rf "$SANDBURG_HOME/.sandburg/runs" "$SANDBURG_HOME/.sandburg/batches"
 		echo "sandburg.sh: removed stored runs and batches" >&2
 		exit 0
 		;;
 	last)
-		runs="$SANDBURG_HOME/.sandburg/runs"
-		# shellcheck disable=SC2012
-		latest="$(ls -t "$runs" 2>/dev/null | head -1)"
-		[ -n "$latest" ] || die "no runs in $runs"
-		exec node -e "$LAST_JS" "$runs/$latest"
+		command -v node >/dev/null || die "last needs Node"
+		target="$SANDBURG_HOME/.sandburg/runs"
+		[ $# -ge 2 ] && target="$(abspath "$2")"
+		[ -d "$target" ] || die "no runs in $target"
+		exec node -e "$LAST_JS" "$target"
 		;;
 esac
 
-is_ready || setup
+ensure_node
+
+case "$1" in
+	setup) setup; exit 0 ;;
+	update) setup sandburg@latest; exit 0 ;;
+	serve) has_sandburg || install_sandburg ;;
+	*) is_ready || setup ;;
+esac
 
 # Sandburg runs from its home, so make the caller's relative paths absolute:
 # the first positional argument after the command (the project or directory)
@@ -129,15 +179,33 @@ is_ready || setup
 args=("$1")
 shift
 project_seen=false
+positional() {
+	if [ "$project_seen" = false ]; then
+		args+=("$(abspath "$1")")
+		project_seen=true
+	else
+		args+=("$1")
+	fi
+}
 while [ $# -gt 0 ]; do
 	case "$1" in
+		--)
+			# Everything after the terminator is positional, even with a leading dash.
+			args+=("$1")
+			shift
+			while [ $# -gt 0 ]; do positional "$1"; shift; done
+			;;
+		--checks=* | --report=* | --out=* | --cache=* | --store=*)
+			args+=("${1%%=*}=$(abspath "${1#*=}")")
+			shift
+			;;
 		--checks | --report | --out | --cache | --store)
-			[ $# -ge 2 ] || die "$1 needs a value"
+			[ $# -ge 2 ] || usage_error "$1 needs a value"
 			args+=("$1" "$(abspath "$2")")
 			shift 2
 			;;
 		--runtime | --install-in | --checks-in | --parallel | --ready | --save-files | --reference | --host | --port)
-			[ $# -ge 2 ] || die "$1 needs a value"
+			[ $# -ge 2 ] || usage_error "$1 needs a value"
 			args+=("$1" "$2")
 			shift 2
 			;;
@@ -146,12 +214,7 @@ while [ $# -gt 0 ]; do
 			shift
 			;;
 		*)
-			if [ "$project_seen" = false ]; then
-				args+=("$(abspath "$1")")
-				project_seen=true
-			else
-				args+=("$1")
-			fi
+			positional "$1"
 			shift
 			;;
 	esac
