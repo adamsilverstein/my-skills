@@ -24,13 +24,13 @@ Always go through the wrapper, never `npx sandburg` in the project:
 bash ~/.claude/skills/sandburg/scripts/sandburg.sh <command> [args...]
 ```
 
-It finds Node 24 through nvm (Sandburg needs 24 or later), installs Sandburg, its exact Playwright and Chromium into `~/.sandburg` on first use, and runs from there. The project gets no dependency and no `.sandburg/` directory, and installs stay cached across projects. Relative paths resolve against the directory it is called from.
+It finds Node 24 through nvm (Sandburg needs 24 or later), installs Sandburg, its exact Playwright and Chromium into `~/.sandburg` on first use (`serve` needs only Sandburg), and runs from there. The project gets no dependency and no `.sandburg/` directory, and installs stay cached across projects. Relative paths resolve against the directory it is called from.
 
 | Command | What it does |
 |---|---|
 | `run <project> [--checks file]` | Run one project and check it |
-| `last` | Digest of the newest run: failure, failed checks, page errors, artifact paths |
-| `batch <dir> [--parallel n]` | Run every subdirectory or `.zip` of `<dir>` |
+| `last [dir]` | Digest of the newest finished run: failure, failed checks, page errors, artifact paths. Pass the run's directory, or the `--out` directory, when the run used `--out` |
+| `batch <dir> [--parallel n]` | Run every subdirectory or `.zip` of `<dir>`. A project's own `checks.spec.ts` (or a `.checks.spec.ts` beside a `.zip`) is picked up without `--checks` and runs on the host with the user's permissions: for projects the user did not write, add `--checks-in page` |
 | `open <project>` | Show it in a visible Chromium tab and keep it open (run in the background) |
 | `serve <project> [--port 0]` | Serve it for the user's own browser; no checks, no sandbox |
 | `setup`, `update`, `clean` | Install or repair, move to the latest release, delete stored runs |
@@ -52,7 +52,8 @@ It finds Node 24 through nvm (Sandburg needs 24 or later), installs Sandburg, it
    | `0` | Passed | Done, or add checks for the behavior that changed |
    | `1` | The app ran, a blocking check failed | `last` for expected and received values |
    | `2` | The run did not reach the checks | The `failure` line names the class |
-   | `64` | Usage error | Fix the command |
+   | `3` | The wrapper could not start Sandburg (no Node 24, a failed install). No run, no summary | Read the `sandburg.sh:` line on stderr |
+| `64` | Usage error, from the wrapper or Sandburg | Fix the command |
 
 3. **Act on the failure class.**
 
