@@ -117,13 +117,15 @@ def cmd_search(args):
 
     if args.slugs:
         # The summary names only the 50 most-installed extensions; count the rest here.
+        limit = args.max or (int(total.group(1)) if total else float("inf"))
         counts = {}
-        for text in fetch_matches(arguments, search_id, args.max):
+        for text in fetch_matches(arguments, search_id, limit):
             for line in text.splitlines():
                 header = MATCH_HEADER.match(line)
                 if header:
                     counts[header.group(1)] = counts.get(header.group(1), 0) + 1
-        print(f"\nSlugs in the first {args.max} matches, most-installed first:")
+        scope = f"the first {args.max} matches" if args.max else "all matches"
+        print(f"\nSlugs in {scope}, most-installed first:")
         for slug, count in counts.items():
             print(f"  {slug}\t{count}")
         return
@@ -215,7 +217,7 @@ def main():
         "--slugs", action="store_true", help="list every slug with a match, beyond the top 50"
     )
     search.add_argument(
-        "--max", type=int, default=2000, metavar="N", help="matches --slugs reads (default: 2000)"
+        "--max", type=int, metavar="N", help="cap the matches --slugs reads (default: all)"
     )
     search.set_defaults(run=cmd_search)
 
