@@ -42,7 +42,8 @@ def call(tool, arguments, retries=3):
     for attempt in range(retries):
         try:
             with urllib.request.urlopen(request, timeout=90) as response:
-                payload = json.load(response)
+                raw = response.read().decode("utf-8")
+                content_type = response.headers.get("Content-Type", "")
         except urllib.error.HTTPError as error:
             if error.code == 429 and attempt < retries - 1:
                 reset = error.headers.get("x-ratelimit-reset")
@@ -53,6 +54,11 @@ def call(tool, arguments, retries=3):
             sys.exit(f"veloria: HTTP {error.code} from {ENDPOINT}")
         except (urllib.error.URLError, TimeoutError) as error:
             sys.exit(f"veloria: could not reach {ENDPOINT}: {error}")
+
+        try:
+            payload = parse_payload(raw, content_type)
+        except ValueError:
+            sys.exit(f"veloria: unreadable response from {ENDPOINT}")
 
         if "error" in payload:
             sys.exit(f"veloria: {payload['error'].get('message', payload['error'])}")
@@ -66,6 +72,21 @@ def call(tool, arguments, retries=3):
             sys.exit(f"veloria: {text}")
         return text
     sys.exit("veloria: gave up after retries")
+
+
+def parse_payload(raw, content_type):
+    """Decode a JSON-RPC reply sent as plain JSON or as a server-sent event stream."""
+    if "text/event-stream" not in content_type:
+        return json.loads(raw)
+    for event in raw.split("\n\n"):
+        data = "\n".join(
+            line[5:].lstrip() for line in event.splitlines() if line.startswith("data:")
+        )
+        if data:
+            message = json.loads(data)
+            if "result" in message or "error" in message:
+                return message
+    raise ValueError("no JSON-RPC reply in event stream")
 
 
 def positive_int(value):
