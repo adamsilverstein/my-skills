@@ -68,6 +68,13 @@ def call(tool, arguments, retries=3):
     sys.exit("veloria: gave up after retries")
 
 
+def positive_int(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return number
+
+
 def search_arguments(args):
     arguments = {
         "query": args.regex,
@@ -117,14 +124,17 @@ def cmd_search(args):
 
     if args.slugs:
         # The summary names only the 50 most-installed extensions; count the rest here.
-        limit = args.max or (int(total.group(1)) if total else float("inf"))
+        if args.max is not None:
+            limit = args.max
+        else:
+            limit = int(total.group(1)) if total else float("inf")
         counts = {}
         for text in fetch_matches(arguments, search_id, limit):
             for line in text.splitlines():
                 header = MATCH_HEADER.match(line)
                 if header:
                     counts[header.group(1)] = counts.get(header.group(1), 0) + 1
-        scope = f"the first {args.max} matches" if args.max else "all matches"
+        scope = "all matches" if args.max is None else f"the first {args.max} matches"
         print(f"\nSlugs in {scope}, most-installed first:")
         for slug, count in counts.items():
             print(f"  {slug}\t{count}")
@@ -217,7 +227,7 @@ def main():
         "--slugs", action="store_true", help="list every slug with a match, beyond the top 50"
     )
     search.add_argument(
-        "--max", type=int, metavar="N", help="cap the matches --slugs reads (default: all)"
+        "--max", type=positive_int, metavar="N", help="cap the matches --slugs reads (default: all)"
     )
     search.set_defaults(run=cmd_search)
 
