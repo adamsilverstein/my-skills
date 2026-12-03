@@ -110,7 +110,7 @@ $V search '[.>:]prepareSrc\s*\(' -s --exclude '\.min\.js$' -m 60
 | Starts with `*`, `//`, `#`, or sits in a `.md`, `.txt`, `.pot` or changelog file | A mention. Not a use |
 | The name inside a string list beside `// phpcs:ignore`, or in a sniff or stub file | An allowlist. Not a use |
 | `function name(` or `name: function` | A definition of a same-named thing, or a bundled copy. Not a call |
-| The identical line at a similar path in many unrelated plugins | A bundled copy of a library or of a core file. Count it once and say so |
+| The identical line at a similar path in many unrelated plugins | A bundled copy of a library or of a core file. Group it as one entry and say how many plugins ship it |
 | The hook name inside `apply_filters(` in a plugin | The plugin re-fires or mirrors core's hook. Different from hooking it |
 | `remove_all_filters( 'hook_name' )` or `remove_filter(` | The plugin strips callbacks, its own or everyone's. Not a hooker, but affected by a change. Report it separately |
 | The name is part of a longer one (`wp_get_image_editor_output_format`, `_prepareSrc`, `prepareSrcValues`) | A different symbol. Add `\b` or the quotes around the name |
@@ -163,8 +163,8 @@ Limits: regex at most 255 bytes, a search times out at 60 seconds, about 100 req
 
 An answer states, in this order:
 
-1. **The finding**, in one sentence: how many extensions really use it, and whether any are widely installed.
-2. **The uses that matter**, most-installed first: name, slug, active installs, `path:line`, and the line itself. Group bundled copies as one entry.
+1. **The finding**, in one sentence: how many extensions really use it (each plugin shipping a bundled copy counts), and whether any are widely installed.
+2. **The uses that matter**, most-installed first: name, slug, active installs, `path:line`, and the line itself. Group bundled copies as one entry, with the number of plugins that ship it.
 3. **What was excluded** and why: mentions, definitions, vendored copies, with counts.
 4. **The exact patterns searched**, so the user can rerun them at https://veloria.dev/.
 5. **What it does not cover**: unchecked blind spots, truncation, index lag, and code that is not on WordPress.org.
