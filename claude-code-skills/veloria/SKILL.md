@@ -169,7 +169,11 @@ An answer states, in this order:
 4. **The exact patterns searched**, so the user can rerun them at https://veloria.dev/.
 5. **What it does not cover**: unchecked blind spots, truncation, index lag, and code that is not on WordPress.org.
 
-Link an extension as `https://wordpress.org/plugins/<slug>/` (or `/themes/<slug>/`) and a line as `https://plugins.trac.wordpress.org/browser/<slug>/tags/<version>/<path>#L<line>`, using the version from the search summary (`trunk` is not always kept up to date, and some plugins leave it empty).
+Link an extension as `https://wordpress.org/plugins/<slug>/` (or `/themes/<slug>/`). Link a line with the version from the search summary, since `trunk` is not always kept up to date and some plugins leave it empty:
+
+- Plugin: `https://plugins.trac.wordpress.org/browser/<slug>/tags/<version>/<path>#L<line>`
+- Theme: `https://themes.trac.wordpress.org/browser/<slug>/<version>/<path>#L<line>`
+- Core: `https://core.trac.wordpress.org/browser/tags/<version>/src/<path>#L<line>`. Core results show the built release, so add `src/` to the path; files built from JavaScript sources have no line-for-line match there.
 
 ## Common mistakes
 
