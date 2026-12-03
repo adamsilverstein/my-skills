@@ -181,4 +181,3 @@ Link an extension as `https://wordpress.org/plugins/<slug>/` (or `/themes/<slug>
 | Expecting `\s*` to cross a line break | Matching is per line. Use the quoted-name complement search |
 | Adding `-C` when paging an earlier search | Context is fixed by the first search. Set `-C` on the search itself |
 | Answering from memory or a web search instead | Neither sees the directory's source. Run the search |
-| Treating a plugin's own function named the same as a call to core's | Open the file with `read` and check where the callee comes from |
