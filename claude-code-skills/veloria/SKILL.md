@@ -115,7 +115,7 @@ $V search '[.>:]prepareSrc\s*\(' -s --exclude '\.min\.js$' -m 60
 | `remove_all_filters( 'hook_name' )` or `remove_filter(` | The plugin strips callbacks, its own or everyone's. Not a hooker, but affected by a change. Report it separately |
 | The name is part of a longer one (`wp_get_image_editor_output_format`, `_prepareSrc`, `prepareSrcValues`) | A different symbol. Add `\b` or the quotes around the name |
 | A list of core function names in a `scoper.inc.php`, `php-scoper` or stubs file | A build tool's exclude list. Not a use |
-| Guarded by `function_exists(` or `method_exists(` or a version check | A real use that already survives removal. Report it separately |
+| Guarded by `function_exists(` or `method_exists(` or a version check | A real use that will not fatal on removal, though the feature may quietly stop working. Read the fallback and report it separately |
 | Under `vendor/`, `node_modules/`, `tests/`, `build/` or in `*.min.js` | Third-party or generated. Exclude unless the question is about shipped code |
 
 To see bundled copies at a glance, group the matching lines:
