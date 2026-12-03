@@ -73,7 +73,8 @@ new\s+\\?Class_Name\b|\bClass_Name::|extends\s+\\?Class_Name\b
 import\s.*\buseEntityRecord\b.*@wordpress/core-data|wp\.coreData\.useEntityRecord
 
 # Who reads or writes an option or meta key
-(get|update|add|delete)_(option|post_meta)\(\s*[^,)]*['"]key_name['"]
+(get|update|add|delete)_option\(\s*['"]key_name['"]
+(get|update|add|delete)_(post|user|term|comment)_meta\([^,]*,\s*['"]key_name['"]
 
 # Who registers a block variation of a core block, or declares a block (--files 'block\.json$')
 registerBlockVariation\(\s*['"]core/
