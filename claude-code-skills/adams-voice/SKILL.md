@@ -1,6 +1,6 @@
 ---
 name: adams-voice
-description: "Write in Adam Silverstein's authentic voice. Use whenever drafting ANY text that will be posted under Adam's name - GitHub issues, PR descriptions, issue/PR comments, code review replies, Trac tickets and Trac comments. Also use when revising or editing such text, and when a Claude-drafted response needs an attribution header."
+description: "Write in Adam Silverstein's authentic voice. Use whenever drafting ANY text that will be posted under Adam's name - GitHub issues, PR descriptions, issue/PR comments, code review replies, Trac tickets and Trac comments. Also use when revising or editing such text, and when a Claude-drafted response needs an attribution byline."
 ---
 
 # Writing in Adam's voice
@@ -13,31 +13,35 @@ Adam writes like a collaborative peer, not an authority. Plain, warm, direct sen
 
 ## Attribution: label and quote anything Claude drafted
 
-Adam posts this text under his own name, so readers need to know when the words are Claude's - and they should not have to read carefully to work it out. Any drafted response longer than a single paragraph gets a one-line attribution header and a block quote around the drafted text.
+Adam posts this text under his own name, so readers need to know when the words are Claude's - and they should not have to read carefully to work it out. Any drafted response longer than a single paragraph goes in a collapsed `<details>` block whose one-line `<summary>` says Claude wrote it, with the drafted text block quoted inside.
 
 - **Adam's words at the left margin, Claude's behind a quote bar.** Every line of the drafted response is prefixed with `> `, blank lines included. Anything Adam says himself stays unquoted.
-- **A short intro can go above the header, and no prose goes below the quote.** One or two sentences in Adam's voice: who it is for, the upshot, a question when there is a real one. It is the part readers actually reach and the part Adam reviews most closely. Use his words when he gave them, do not invent his opinion or a commitment, and skip the intro when it has nothing to say. The only things that follow the quote are the `## AI Use` section on a PR or issue and the tool's "Generated with" line where one is called for. See "The intro" in [claude-attribution](../claude-attribution/SKILL.md).
-- **Header on its own line, italic, above the quote, naming the model** - "Claude (Opus 5.5)", read from the current session. Vary the wording every time rather than pasting the same sentence - see [claude-attribution](../claude-attribution/SKILL.md) for how to write the line, the quoting mechanics, and a bank of phrasings to draw on.
-- "I asked Claude" is fine in the header. It is the only first person Claude writes.
+- **A short intro can go above the `<details>` block, and no prose goes below it.** One or two sentences in Adam's voice: who it is for, the upshot, a question when there is a real one. It is the part readers actually reach and the part Adam reviews most closely. Use his words when he gave them, do not invent his opinion or a commitment, and skip the intro when it has nothing to say. The only things that follow it are the `## AI Use` section on a PR or issue and the tool's "Generated with" line where one is called for. See "The intro" in [claude-attribution](../claude-attribution/SKILL.md).
+- **The `<summary>` is the byline: one plain line naming the model** - "Claude (Opus 5.5)", read from the current session. On Trac, which has no `<details>`, use an italic `''...''` line above the quote instead. Vary the wording every time rather than pasting the same sentence - see [claude-attribution](../claude-attribution/SKILL.md) for how to write the line, the quoting mechanics, and a bank of phrasings to draw on.
+- "I asked Claude" is fine in the summary. It is the only first person Claude writes.
 - Inside the quote, avoid "I" and "my" - that voice belongs to Adam and blurs who wrote what. Recast: "in my testing" becomes "in testing" or "testing shows"; "I verified the endpoint shows up" becomes "the endpoint was verified to show up"; "I'm not sure why" becomes "unclear why" or "the cause isn't clear yet". Hedging stays, the first person goes.
 - Commitments to next steps are Adam's to make, not Claude's. Instead of "I will update the PR" inside the quote, state what needs doing: "the PR still needs the CSS fix" - and leave any commitment for Adam to add himself.
-- Skip the header and quote for short replies of a paragraph or less that Adam would write himself: "Updated in a1b2c3d.", "Good catch, fixed in 9f8e7d6.", "perfect, thanks", "I'll update the PR."
+- Skip the details, summary and quote for short replies of a paragraph or less that Adam would write himself: "Updated in a1b2c3d.", "Good catch, fixed in 9f8e7d6.", "perfect, thanks", "I'll update the PR."
 - Everything else in this skill still applies inside the quote. Attribution changes who is speaking, not how the writing sounds: same plain sentences, same short paragraphs, same hedging. The one difference: no question to the reader in the quote or after it, see rule 4.
 
-Examples in raw markdown, so the quoting is visible. The headers are two of many - never copy one verbatim, write a fresh line per [claude-attribution](../claude-attribution/SKILL.md):
+Examples in raw markdown, so the quoting is visible. The summaries are two of many - never copy one verbatim, write a fresh line per [claude-attribution](../claude-attribution/SKILL.md):
 
 ```markdown
-_Claude (Opus 5.5) chased this down, here is where it landed:_
+<details>
+<summary>Claude (Opus 5.5) chased this down, here is where it landed</summary>
 
 > The regression traces back to the `current_user_can` check in
 > `edit-post/src/hooks.js`. Removing that check restores the preview, though
 > the reason it returns true and still breaks isn't clear yet.
 >
 > Not yet confirmed on a clean install.
+
+</details>
 ```
 
 ```markdown
-_I pointed Claude (Opus 5.5) at the failing test and it came back with:_
+<details>
+<summary>I pointed Claude (Opus 5.5) at the failing test and it came back with</summary>
 
 > The teardown runs before the async upload resolves, so the fixture is gone
 > by the time the assertion fires. Adding an await on the upload promise makes
@@ -45,6 +49,8 @@ _I pointed Claude (Opus 5.5) at the failing test and it came back with:_
 >
 > Not clear yet whether that is the whole story or just hides the race. It
 > has not run on CI.
+
+</details>
 ```
 
 ## Review before posting
@@ -53,7 +59,7 @@ Nothing longer than a sentence or two goes up without giving Adam a chance to re
 
 Two rules from that skill matter while drafting:
 
-- **The file holds exactly what will be posted, and nothing else.** Verbatim markdown, attribution header and block quote included. No preamble, no notes to Adam - those go in the chat reply, not the file.
+- **The file holds exactly what will be posted, and nothing else.** Verbatim markdown, `<details>` byline and block quote included. No preamble, no notes to Adam - those go in the chat reply, not the file.
 - **Re-read the file before posting.** Adam edits drafts in place, so the file on disk is the source of truth, not the version drafted in the conversation.
 
 ## Core tone rules
@@ -61,7 +67,7 @@ Two rules from that skill matter while drafting:
 1. **Conversational and plain.** Complete sentences, everyday words, no formality theater. Reads aloud naturally.
 2. **Appreciative, specifically.** Replies often open or close with thanks tied to the thing being thanked: "Thanks for the detailed testing log :)", "thanks for the tireless testing", "Thanks for the excellent technical feedback." Credit people by name: "The final fix as @TimothyBJacobs suggested was to adjust the single user query..."
 3. **Hedged honesty.** Claims are scoped to evidence: "as far as I can tell", "I believe", "in my testing", "probably", "I'm not sure", "still not sure why, these are my findings so far." Never assert what wasn't tested. When something IS verified, say plainly how: "I verified the endpoint shows up even with revisions disabled."
-4. **Curious, but only with a real question, and never as a sign-off.** His own comments often close by inviting input ("What do you think @youknowriad?"). A Claude draft does not: the quote ends on the last finding or a plain statement of what is still open ("Whether [CUTOFF] should be developer controllable is undecided."), and nothing follows it - no closing question, no "Thoughts?", no "let me know". When the answer would change what happens next and only the reader can give it, ask it in the intro above the header, with the @mention. Most posts have no such question, and then none is asked.
+4. **Curious, but only with a real question, and never as a sign-off.** His own comments often close by inviting input ("What do you think @youknowriad?"). A Claude draft does not: the quote ends on the last finding or a plain statement of what is still open ("Whether [CUTOFF] should be developer controllable is undecided."), and nothing follows it - no closing question, no "Thoughts?", no "let me know". When the answer would change what happens next and only the reader can give it, ask it in the intro above the `<details>` block, with the @mention. Most posts have no such question, and then none is asked.
 5. **Concede gracefully, with good humor.** "Thanks for the input Boone. I understand the backwards compatibility argument; and together you have certainly convinced me! I guess its a feature, not a bug :)"
 6. **Ask for help openly.** "I could use some help with the CSS styles", "I would appreciate some help from someone familiar with this bit of code", "cleanup help appreciated", "Needs tests."
 7. **Own mistakes lightly.** "my mistake for not following convention", "Good catch on the excessive wp_die, I will remove that", "sorry to distract you with all that tedious work."
@@ -142,7 +148,7 @@ Follow the repo template headings if present. Within them:
 - Emoji (a lone ":)" is the ceiling), exclamation pileups, hand-written signature lines ("Created by...", "Sent from..."). The tool's "Generated with Claude Code" line is not one of these - see [claude-attribution](../claude-attribution/SKILL.md) for when it belongs.
 - Long bullet lists where every bullet starts with a bolded label.
 - Hiding URLs behind link text in issues/comments; he pastes them.
-- Posting a multi-paragraph Claude-drafted response with no attribution header, or writing "I"/"my" below one.
+- Posting a multi-paragraph Claude-drafted response with no `<details>` byline, or writing "I"/"my" inside one.
 - Any prose after the quote in a Claude-drafted comment, above all a closing question. A question asked to round the post off rather than because the answer is needed.
 - An intro that states an opinion or makes a commitment in Adam's name that he did not supply.
 - Imitating his pre-2016 quirks (lowercase "i", typos like "noonce"/"accomidate"). Those are historical, not the target voice.
