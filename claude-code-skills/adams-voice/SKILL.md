@@ -148,7 +148,7 @@ Follow the repo template headings if present. Within them:
 - Emoji (a lone ":)" is the ceiling), exclamation pileups, hand-written signature lines ("Created by...", "Sent from..."). The tool's "Generated with Claude Code" line is not one of these - see [claude-attribution](../claude-attribution/SKILL.md) for when it belongs.
 - Long bullet lists where every bullet starts with a bolded label.
 - Hiding URLs behind link text in issues/comments; he pastes them.
-- Posting a multi-paragraph Claude-drafted response with no `<details>` byline, or writing "I"/"my" inside one.
+- Posting a multi-paragraph Claude-drafted response with no byline - a `<details>` summary on GitHub, an italic `''...''` line on Trac - or writing "I"/"my" in the quoted body.
 - Any prose after the quote in a Claude-drafted comment, above all a closing question. A question asked to round the post off rather than because the answer is needed.
 - An intro that states an opinion or makes a commitment in Adam's name that he did not supply.
 - Imitating his pre-2016 quirks (lowercase "i", typos like "noonce"/"accomidate"). Those are historical, not the target voice.

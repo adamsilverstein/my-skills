@@ -17,12 +17,14 @@ Pairs with [adams-voice](../adams-voice/SKILL.md), which governs how the writing
 
 ## Quick reference
 
-| Posting | Byline summary | Details + block quote | AI Use footer | "Generated with" line |
-|---|---|---|---|---|
-| Comment, review reply, Trac comment | Yes | Yes | No | When the project policy or harness calls for it |
-| Issue, Trac ticket | Yes | Yes | Yes | Yes |
-| PR description | Yes | Yes | Yes, with "I will review and test." when the PR has code | Yes |
-| One-line reply Adam would write himself ("Fixed in a1b2c3d.") | No | No | No | No |
+| Posting | Byline | `<details>` wrapper | Block quote | AI Use footer | "Generated with" line |
+|---|---|---|---|---|---|
+| GitHub comment, review reply | Yes, as the `<summary>` | Yes | Yes | No | When the project policy or harness calls for it |
+| GitHub issue | Yes, as the `<summary>` | Yes | Yes | Yes | Yes |
+| PR description | Yes, as the `<summary>` | Yes | Yes | Yes, with "I will review and test." when the PR has code | Yes |
+| Trac comment | Yes, as an italic `''...''` line | No - Trac has no `<details>` | Yes | No | When the project policy or harness calls for it |
+| Trac ticket | Yes, as an italic `''...''` line | No - Trac has no `<details>` | Yes | Yes | Yes |
+| One-line reply Adam would write himself ("Fixed in a1b2c3d.") | No | No | No | No | No |
 
 Every byline and every footer names the model. One byline per post: no second hand-written "written with Claude" line at the bottom of a comment. The "Generated with" line is separate, see below.
 
