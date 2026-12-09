@@ -47,8 +47,10 @@ Options for both: `--count=1000 --baseline=<ver> --candidate=<ver> --jobs=4 --pr
    out the run.
 5. **Results.** Copied to `~/Downloads/plugin-compat-<baseline>-vs-<candidate>-top<N>/`; `report.md` lists regressed
    (pass on baseline, fail on candidate) and fail-on-both. For each regression, pull the fatal from the TSV's 5th
-   column. `test-all-plugins.sh` exits 1 when anything regressed; that is a result, not a failed run. Exit 2 means
-   the results are incomplete.
+   column. `run-remote.sh` passes on the scan's status: 1 means something regressed (a result, not a failed run),
+   2 means the results are incomplete (also when the scan session died, e.g. after a reboot), 3 means the host was
+   unreachable for `MAX_UNREACHABLE` polls in a row (default 15), and 65 means the host already ran a scan with
+   different options - use a fresh server.
 6. **Delete the server** (`hetzner-scan.sh` does it; in the console: server > Delete, type the name) and confirm the
    server list is empty. Do this even when the scan failed. Stopped servers still bill.
 7. **Gist.** Write a summary (counts table, regressions with errors, fail-on-both table, how it ran, cost) using

@@ -12,6 +12,9 @@
 # survives a dropped connection; rerunning this script against the same host resumes it.
 #
 # Progress lines ("PROGRESS ...") are printed every POLL_SECONDS so a caller can relay them.
+#
+# Exit status: 0 no regressions, 1 regressions found, 2 incomplete results, 3 host unreachable,
+# 65 the host already ran a scan with different options.
 
 set -euo pipefail
 
@@ -76,10 +79,17 @@ FETCH_REF="$1" COUNT="$2" BASELINE="$3" CANDIDATE="$4" JOBS="$5"
 # test-plugins.sh runs its WP-CLI container as the calling user, and WP-CLI refuses to run as root,
 # so the scan runs as an unprivileged user in the docker group.
 id runner > /dev/null 2>&1 || useradd -m -G docker -s /bin/bash runner
+CONFIG="$FETCH_REF $COUNT $BASELINE $CANDIDATE $JOBS"
 if tmux has-session -t scan 2> /dev/null || [ -f /root/scan.exit ]; then
+	# Resume only the same run; otherwise old results would be copied under the new run's name.
+	if [ "$(cat /root/scan.config 2> /dev/null)" != "$CONFIG" ]; then
+		echo "This host already has a scan with different options ($(cat /root/scan.config 2> /dev/null || echo unknown)). Use a fresh server." >&2
+		exit 65
+	fi
 	echo "Scan already started; resuming the watch."
 	exit 0
 fi
+echo "$CONFIG" > /root/scan.config
 if [ ! -d /home/runner/wpd ]; then
 	su runner -c 'git init -q /home/runner/wpd && git -C /home/runner/wpd remote add origin https://github.com/WordPress/wordpress-develop.git'
 fi
@@ -95,19 +105,38 @@ echo "Scan started."
 REMOTE
 
 # Watch it. Each <out>/<version>/part-N.tsv has one line per tested plugin: slug, version, PASS|FAIL|SKIPPED.
+# Give up after MAX_UNREACHABLE polls in a row without SSH, so a caller can still delete the server.
+MAX_UNREACHABLE="${MAX_UNREACHABLE:-15}"
+UNREACHABLE=0
+SCAN_EXIT=""
 START=$(date +%s)
 while true; do
 	STATUS="$("${SSH[@]}" "
 		if [ -f /root/scan.exit ]; then echo DONE \$(cat /root/scan.exit); exit; fi
+		tmux has-session -t scan 2> /dev/null || { echo ENDED; exit; }
 		cat /home/runner/results/*/part-*.tsv 2> /dev/null | awk -F '\\t' 'NF { n++ } \$3 == \"FAIL\" { f++ } END { print \"RUNNING\", n + 0, f + 0 }'
 	" 2> /dev/null || echo UNREACHABLE)"
 	ELAPSED=$(( ( $(date +%s) - START ) / 60 ))
+	[ "$STATUS" = UNREACHABLE ] && UNREACHABLE=$(( UNREACHABLE + 1 )) || UNREACHABLE=0
 	case "$STATUS" in
-		DONE*) echo "PROGRESS done after ${ELAPSED}m (exit ${STATUS#DONE })"; break ;;
+		DONE*)
+			SCAN_EXIT="${STATUS#DONE }"
+			echo "PROGRESS done after ${ELAPSED}m (exit $SCAN_EXIT)"
+			break ;;
+		ENDED)
+			# The tmux session is gone without an exit status, for example after a reboot.
+			SCAN_EXIT=2
+			echo "PROGRESS ${ELAPSED}m: the scan session ended without an exit status; fetching partial results" >&2
+			break ;;
 		RUNNING*)
 			read -r _ n f <<< "$STATUS"
 			echo "PROGRESS ${ELAPSED}m: $n of $(( COUNT * 2 )) plugin runs recorded, $f failures so far (both versions)" ;;
-		*) echo "PROGRESS ${ELAPSED}m: host unreachable, retrying" ;;
+		*)
+			if [ "$UNREACHABLE" -ge "$MAX_UNREACHABLE" ]; then
+				echo "Host unreachable for $UNREACHABLE polls in a row; giving up." >&2
+				exit 3
+			fi
+			echo "PROGRESS ${ELAPSED}m: host unreachable, retrying ($UNREACHABLE of $MAX_UNREACHABLE)" ;;
 	esac
 	sleep "$POLL_SECONDS"
 done
@@ -132,3 +161,11 @@ fi
 tar -C "$OUT" -xzf "$ARCHIVE" --strip-components=1
 echo "Results copied to $OUT"
 [ -f "$OUT/report.md" ] && echo "Report: $OUT/report.md"
+
+# Pass on test-all-plugins.sh's status: 0 no regressions, 1 regressions found, 2 incomplete results.
+case "$SCAN_EXIT" in
+	0) exit 0 ;;
+	1) echo "Regressions found."; exit 1 ;;
+	2) echo "The scan is incomplete: some plugins were not tested." >&2; exit 2 ;;
+	*) echo "The scan exited with status $SCAN_EXIT." >&2; exit 2 ;;
+esac
