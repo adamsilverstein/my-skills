@@ -55,7 +55,7 @@ Examples in raw markdown, so the quoting is visible. The summaries are two of ma
 
 ## Review before posting
 
-Nothing longer than a sentence or two goes up without giving Adam a chance to read it first, and nothing waits on him forever. The handoff is governed by the post-review-gate skill: write the exact post to `~/Downloads/<context>-<kind>.md`, alert Adam, wait up to five minutes for edits, post whatever the file says, and record the URL in `~/.claude/posts-log.md`.
+Nothing longer than a sentence or two goes up to a person without giving Adam a chance to read it first, and nothing waits on him forever. The handoff is governed by the post-review-gate skill: write the exact post to `~/Downloads/<context>-<kind>.md`, alert Adam, wait up to five minutes for edits, post whatever the file says, and record the URL in `~/.claude/posts-log.md`. Replies that meet that skill's bot conditions skip the file and the wait: post directly and log them.
 
 Two rules from that skill matter while drafting:
 

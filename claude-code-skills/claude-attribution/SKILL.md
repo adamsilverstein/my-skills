@@ -13,7 +13,7 @@ Adam discloses when Claude wrote something for him. A reader should be able to a
 
 Why the boundary matters, in a reviewer's own words ([Gutenberg#81397](https://github.com/WordPress/gutenberg/pull/81397#issuecomment-5429568461)): "I can't tell from your comment if your reply is the Claude generated response or your own take on this topic... I want to feel like we're collaborating together, and it will help me a lot if I can know when I'm chatting with you, or chatting with an LLM."
 
-Pairs with [adams-voice](../adams-voice/SKILL.md), which governs how the writing sounds, and [post-review-gate](../post-review-gate/SKILL.md), which governs the handoff before posting. This skill governs the byline, the boundary, and whose words go where.
+Pairs with [adams-voice](../adams-voice/SKILL.md), which governs how the writing sounds, and [post-review-gate](../post-review-gate/SKILL.md), which governs the handoff before posting - including which posts skip Adam's review, such as replies to bots. This skill governs the byline, the boundary, and whose words go where.
 
 ## Quick reference
 
@@ -87,7 +87,7 @@ Posts used to end with a question below the quote, every time. It read as a temp
 - **A real question goes in the intro.** Real means all three: the answer changes what happens next, the reader is the one who can give it, and it is not already answered in the thread or the code. "Does one card showing both match what you expected, or would you rather accept the bold separately?" passes when the design really is open and waiting on that person.
 - **Most posts have no question.** "Does that match what you're seeing?", "What do you think?", "Does this look right to you?" are reflexes, not questions. If dropping it loses nothing, drop it.
 - **One question, asked once.** Not in the intro and again as an open item in the quote. Several real questions means the post is a discussion starter: say so in the intro and list them in the quote as open items.
-- **Tell Adam about the question in chat**, alongside the review-gate alert: quote the intro and say what the question is waiting on, so he can reword it or cut it.
+- **Tell Adam about the question in chat** when the post goes through the review gate, alongside the review-gate alert: quote the intro and say what the question is waiting on, so he can reword it or cut it.
 
 ## Non-negotiables
 
@@ -212,6 +212,10 @@ Leave it off a one-line reply Adam would write himself, such as "Fixed in a1b2c3
 A reply of one sentence that Adam would write himself needs no attribution: "Updated in a1b2c3d.", "Good catch, fixed in 9f8e7d6.", "perfect, thanks". Adding a collapsed block and a quote bar to a six-word reply is worse than adding nothing.
 
 The test is who wrote the words, not how long they are. If Claude drafted sentences that carry a claim or an opinion and Adam is passing them along as-is, attribute and quote them even when they are short. If Adam rewrote the draft in his own words, it is his - post it plain.
+
+## Replies to bots
+
+A reply to a bot (Copilot, CodeRabbit) posts directly, without Adam's review; [post-review-gate](../post-review-gate/SKILL.md) defines what counts as one. The attribution is unchanged, because people read those threads later: same byline, `<details>` and quote, and the same exception for a one-line "Fixed in a1b2c3d." Start at `<details>` with no intro unless Adam supplied the words, since nobody checks the intro before it goes out in his voice.
 
 ## Examples
 

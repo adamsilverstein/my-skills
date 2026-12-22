@@ -5,11 +5,42 @@ description: "Use before posting anything under Adam's name that runs longer tha
 
 # Post review gate
 
-Adam gets a timed chance to look at every post that goes out under his name, and his silence never blocks the work. Draft to a file, alert him, wait up to five minutes, post whatever the file says, write it down.
+Adam gets a timed chance to look at posts written to people under his name, and his silence never blocks the work. Replies to bots post directly, see below. For everything else: draft to a file, alert him, wait up to five minutes, post whatever the file says, write it down.
 
 Pairs with adams-voice (how the text reads) and claude-attribution (how Claude's words are marked). This skill only governs the handoff: file, alert, wait, post, record.
 
 Scripts live in this skill's `scripts/` directory (`~/.claude/skills/post-review-gate/scripts/` once installed).
+
+## Who is the reply to?
+
+Check this first. The review window exists for human readers.
+
+| The post | Do this |
+|---|---|
+| A reply to a bot (Copilot, CodeRabbit, `github-actions[bot]`), any length | Post it now. No draft file, no waiter, no asking. Log it as `review: bot`. |
+| Anything a person is being answered or addressed in | The workflow below. |
+| A new issue, PR description or ticket | The workflow below, even when a bot's finding prompted it. |
+
+A reply is to a bot when all of these hold:
+
+- **The comment being answered was written by a bot account.** Check the account type, not the name: `user.type` is `"Bot"` in the REST API, `author.__typename` is `"Bot"` in GraphQL.
+  ```
+  gh api repos/OWNER/REPO/pulls/comments/ID --jq '.user.login, .user.type'   # inline review comment
+  gh api repos/OWNER/REPO/issues/comments/ID --jq '.user.login, .user.type'  # conversation comment
+  ```
+  AI-written text posted from a person's account is a post by that person.
+- **Nobody but Adam and bots has commented in that review thread.** Once another person joins a Copilot thread, they are reading the reply too.
+- **The reply answers only bots and @mentions no person.** Answer a bot and a person in separate posts, so only the second one waits.
+
+If the account type cannot be confirmed, treat the reply as going to a person.
+
+Only the review window is skipped. The claude-attribution byline and the log entry stay, and so does checking that the bot is right before replying. Log it with no draft path:
+
+```
+bash ~/.claude/skills/post-review-gate/scripts/log-post.sh review-reply "WordPress/gutenberg#81397" <url> bot
+```
+
+Then give Adam the URL in chat.
 
 ## The workflow
 
@@ -41,7 +72,7 @@ Scripts live in this skill's `scripts/` directory (`~/.claude/skills/post-review
    ```
    Kinds: `comment`, `review-reply`, `issue`, `pr`, `trac-ticket`, `trac-comment`. The log is `~/.claude/posts-log.md`. Give Adam the URL in chat, and say whether it went out reviewed or not.
 
-**Short replies skip the file and the wait, not the record.** A short reply is one sentence that states something Adam already knows or has already decided: a commit hash, a thanks, a merge, a "done" ("Fixed in a1b2c3d.", "Updated in a1b2c3d.", "Thanks, merging."). It carries no attribution byline and no "Generated with" line. It posts directly with no draft file and is logged with `review: short` and no draft path. A reply that carries an opinion, a claim about the code, or a question goes through the gate however short it is.
+**Short replies to people skip the file and the wait, not the record.** Replies that meet the bot conditions above already post directly, whatever they say. A short reply is one sentence that states something Adam already knows or has already decided: a commit hash, a thanks, a merge, a "done" ("Fixed in a1b2c3d.", "Updated in a1b2c3d.", "Thanks, merging."). It carries no attribution byline and no "Generated with" line. It posts directly with no draft file and is logged with `review: short` and no draft path. A reply to a person that carries an opinion, a claim about the code, or a question goes through the gate however short it is.
 
 ## Guardrails
 
@@ -59,7 +90,7 @@ bash ~/.claude/skills/post-review-gate/scripts/show-posts.sh 2026-09-01 # one da
 bash ~/.claude/skills/post-review-gate/scripts/show-posts.sh all        # everything
 ```
 
-Present the entries as a list with links. Call out anything marked `unreviewed` so Adam knows which posts went out without his eyes on them.
+Present the entries as a list with links. Call out anything marked `unreviewed`, and group the `bot` replies separately, so Adam knows which posts went out without his eyes on them.
 
 Log line shape:
 
