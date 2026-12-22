@@ -177,7 +177,8 @@ Forget: confirm, then delete the file and its snapshot under `~/.claude/features
 
 - **Read the registry fresh, every task.** The user edits it by hand.
 - **Never merge a PR, never force-push, never rebase, never resolve a conflict unasked.**
-- **Nothing posts without post-review-gate.** Replies, issue body edits, all of it.
+- **Nothing posts without post-review-gate.** Replies, issue body edits, all of it. That skill
+  lets replies to bots post without the review window; the user still picks them from the digest.
 - **Discovery proposes, the user confirms.** Do not write a registry file they have not seen.
 - **Scope is one feature.** Cross-repo "what should I work on next" is pr-status-review's job;
   fixing a red check is ci-fixer's job. Delegate rather than reimplement.

@@ -25,7 +25,7 @@ Skills are reusable prompts and workflows that extend Claude Code's capabilities
 |-------|-------------|
 | [adams-voice](./claude-code-skills/adams-voice/SKILL.md) | Write GitHub issues, PRs, comments, and Trac tickets in Adam's authentic voice |
 | [claude-attribution](./claude-code-skills/claude-attribution/SKILL.md) | Fold anything Claude drafted on Adam's behalf into a collapsed, block quoted `<details>` whose `<summary>` is a varied byline naming the model, with an optional intro in his voice above it and no prose after it |
-| [post-review-gate](./claude-code-skills/post-review-gate/SKILL.md) | Draft posts to a file, alert Adam, wait up to five minutes for edits, post, and keep a log of everything posted on his behalf |
+| [post-review-gate](./claude-code-skills/post-review-gate/SKILL.md) | Draft posts to a file, alert Adam, wait up to five minutes for edits, post, and keep a log of everything posted on his behalf; replies to bots post directly |
 | [core-commit](./claude-code-skills/core-commit/SKILL.md) | Write WordPress core commit messages following official guidelines |
 | [feature-manager](./claude-code-skills/feature-manager/SKILL.md) | Track the multi-PR features the user drives on GitHub: registry, stack status, cascade updates from trunk, CI, feedback triage, tracking issue upkeep, watch mode |
 | [local-cleanup](./claude-code-skills/local-cleanup/SKILL.md) | Find and remove local developer leftovers (merged worktrees, idle node_modules, stale wp-env and Docker data, old Downloads, tool caches) with a read-only scan, a size report and per-category approval |

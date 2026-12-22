@@ -5,11 +5,12 @@
 #   kind    comment | review-reply | issue | pr | trac-ticket | trac-comment
 #   target  where it went, e.g. "WordPress/gutenberg#81397", "wordpress-develop PR 9012", "Trac #62345"
 #   url     link to the posted comment, issue, PR, or ticket
-#   review  edited | approved | unreviewed | short
+#   review  edited | approved | unreviewed | short | bot
 #           edited      Adam changed the draft file before it went out
 #           approved    Adam said to post it in chat, file unchanged
 #           unreviewed  the five minute window passed with no word from Adam
 #           short       a one-liner that skipped the review gate
+#           bot         a reply to a bot, posted directly without review
 set -u
 
 LOG="${CLAUDE_POSTS_LOG:-$HOME/.claude/posts-log.md}"
@@ -26,8 +27,8 @@ review=$4
 draft=${5:-}
 
 case "$review" in
-	edited|approved|unreviewed|short) ;;
-	*) echo "ERROR: review must be edited, approved, unreviewed, or short (got '$review')" >&2; exit 2 ;;
+	edited|approved|unreviewed|short|bot) ;;
+	*) echo "ERROR: review must be edited, approved, unreviewed, short, or bot (got '$review')" >&2; exit 2 ;;
 esac
 
 today=$(date +%Y-%m-%d)
