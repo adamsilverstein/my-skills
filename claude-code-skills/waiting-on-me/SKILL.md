@@ -45,10 +45,12 @@ It checks review requests and everything the user is involved in, and lists the 
 |---|---|
 | `mention` | Someone @mentioned the user and they have not replied since |
 | `review-request` | Review still requested; `answeredSince: true` means the user has been active on the PR since the request. If `by` is the user, they added themselves, so nobody is necessarily waiting |
-| `review-request-likely-automatic` | Requested as the PR opened, usually by CODEOWNERS; weak evidence that a person is waiting |
+| `review-request-likely-automatic` | Requested as the PR opened or left draft, usually by CODEOWNERS; weak evidence that a person is waiting |
 | `team-review-request` | One of the user's teams was asked, not the user; `teams` lists every team requested. Weak evidence too |
 | `thread-reply` | A reply in an unresolved review thread the user took part in, or on their own PR |
 | `comment-since-my-last` | Later conversation, not addressed to the user |
+
+`unverified` lists long discussions that were not read in full and showed no ask. Check the ones with recent activity.
 
 `matched` is the total before `--limit`. Raise the limit when it is well above the number shown and the list is too thin to fill the count.
 

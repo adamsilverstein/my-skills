@@ -69,6 +69,9 @@ const SEARCH = `query($q: String!, $after: String) {
 				reviewRequests(first: 50) {
 					nodes { requestedReviewer { ... on User { login } ... on Team { combinedSlug } } }
 				}
+				readyForReview: timelineItems(last: 10, itemTypes: [READY_FOR_REVIEW_EVENT]) {
+					nodes { ... on ReadyForReviewEvent { createdAt } }
+				}
 				timelineItems(last: 50, itemTypes: [REVIEW_REQUESTED_EVENT]) {
 					nodes {
 						... on ReviewRequestedEvent {
@@ -177,8 +180,10 @@ function assess( item, me, reviewRequested ) {
 			)
 			.at( -1 );
 		// CODEOWNERS requests fire when the PR opens or leaves draft, in the author's name.
+		const opened = [ item, ...( item.readyForReview?.nodes ?? [] ) ].map( ( e ) => e.createdAt );
 		const automatic =
-			!! event && new Date( event.createdAt ) - new Date( item.createdAt ) < 60e3;
+			!! event &&
+			opened.some( ( at ) => Math.abs( new Date( event.createdAt ) - new Date( at ) ) < 60e3 );
 		asks.push( {
 			kind: ! personal
 				? 'team-review-request'
@@ -295,7 +300,10 @@ for ( const { me, nodes } of extra ) {
 for ( const [ item ] of found.values() ) {
 	for ( const thread of item.reviewThreads?.nodes ?? [] ) {
 		if ( ! thread.isResolved && thread.comments.totalCount > thread.comments.nodes.length ) {
-			await completeThread( thread );
+			// One failed fetch should not cost the rest. The item stays marked as truncated.
+			await completeThread( thread ).catch( () =>
+				console.error( `Partial: could not read a full review thread on ${ item.url }` )
+			);
 		}
 	}
 }
@@ -315,6 +323,16 @@ const assessed = [ ...found.values() ]
 const candidates = assessed.filter( ( c ) => c.askCount );
 const areaUrls = new Set( extra.flatMap( ( { nodes } ) => nodes.map( ( n ) => n.url ) ) );
 const areas = assessed.filter( ( c ) => ! c.askCount && areaUrls.has( c.url ) );
+// Long discussions whose unread part could hold an ask.
+const unverified = assessed
+	.filter( ( c ) => ! c.askCount && c.truncated && ! areaUrls.has( c.url ) )
+	.map( ( { ref, title, url, myLastActivity, lastHumanActivity } ) => ( {
+		ref,
+		title,
+		url,
+		myLastActivity,
+		lastHumanActivity,
+	} ) );
 console.log(
 	JSON.stringify(
 		{
@@ -323,6 +341,7 @@ console.log(
 			matched: candidates.length,
 			candidates: candidates.slice( 0, limit ),
 			areas: areas.slice( 0, limit ),
+			unverified: unverified.slice( 0, limit ),
 		},
 		null,
 		1
