@@ -1,6 +1,6 @@
 ---
 name: waiting-on-me
-description: "Use when the user wants to know which open PRs, issues or Trac tickets need their feedback, and to work through them one at a time. Triggers include 'what's waiting on me', 'who is waiting on me', 'who can I unblock', 'top 3 PRs that need my feedback', 'top 10 tickets I should reply to', 'go through my review requests', 'what have I not answered', and a daily or occasional feedback session. For the status of the user's own PRs (CI, conflicts, what to merge next), use pr-status-review instead."
+description: "Use when the user wants to know which open PRs, issues or Trac tickets need their feedback, and to work through them one at a time. Triggers include 'what's waiting on me', 'who is waiting on me', 'who can I unblock', 'top 3 PRs that need my feedback', 'top 10 tickets I should reply to', 'go through my review requests', 'what have I not answered', and a daily or occasional feedback session. Also when invoked by name with nothing else, which searches every GitHub repo and WordPress Core Trac. For the status of the user's own PRs (CI, conflicts, what to merge next), use pr-status-review instead."
 ---
 
 # Waiting on me
@@ -18,16 +18,20 @@ Find the open PRs and tickets where the user's feedback would unblock or meaning
 
 ## 1. Settle the scope
 
-Take these from the request and use the defaults for the rest. Don't ask.
+**With no arguments (just `/waiting-on-me`), search every GitHub repo and WordPress Core Trac, and return the top 5.** Run it in full whatever the current directory is: being inside a repo does not narrow the search. Don't ask what to search.
+
+Otherwise take the settings from the request and use the defaults for the rest.
 
 | Setting | Default | Examples |
 |---|---|---|
 | Count | 5 | "top 3", "give me 10" |
 | Kind | PRs, GitHub issues and Trac tickets | "only PRs", "just Trac" |
-| Where | Everywhere | "in Gutenberg", "performance repo only" |
+| Where | All GitHub repos and Core Trac | "in Gutenberg", "performance repo only" |
 | Window | Updated in the last 90 days | "this week", "go back a year" |
 
 ## 2. Gather candidates
+
+Unless the user narrowed the scope, both sources below are required. Run them at the same time. Finding five good items on GitHub is no reason to skip Trac.
 
 **GitHub.** Run the bundled script (Node 20+, authenticated `gh`). Unscoped, it can take over a minute, so allow a five-minute timeout. Write the output to a scratch file.
 
@@ -48,19 +52,30 @@ It checks review requests and everything the user is involved in, and lists the 
 
 `matched` is the total before `--limit`. Raise the limit when it is well above the number shown and the list is too thin to fill the count.
 
-**Stalled discussions in areas the user maintains.** Pass a `--query` for each area; results where nobody has addressed the user appear under `areas`. `--repo`, `--kind` and `--since` apply here too, so widen `--since` for discussions that stalled longer ago. Use areas the user named, or infer them from the repos and labels that recur in `candidates`. For example:
+**Stalled discussions in areas the user maintains.** Do this when the user names an area, or when the direct asks are too few to fill the count. Pass a `--query` for each area; results where nobody has addressed the user appear under `areas`. `--repo`, `--kind` and `--since` apply here too, so widen `--since` for discussions that stalled longer ago. If the user named none, infer them from the repos and labels that recur in `candidates`. For example:
 
 ```bash
 --query 'repo:WordPress/gutenberg is:pr label:"[Feature] Media" updated:2026-10-01..2026-12-01'
 ```
 
-**Trac.** Use the WordPress Trac tools or the `wordpress-trac:wp-trac-search` skill. Search open tickets the user owns or reported, most recently changed first (`owner=USERNAME&status!=closed&order=changetime&desc=1`), and tickets in their components that need a decision or review. Search results do not show comments, so open the promising ones to see who spoke last. Trac search cannot find @mentions of the user; say that Trac coverage is partial.
+**Core Trac.** Use the WordPress Trac tools (`searchTickets`, `getTicket`, `getTimeline`) or the `wordpress-trac` skills. The user's Trac username is often their GitHub username; if searches by it return nothing, ask. Run all of these over the same window:
 
-If a source fails or prints `Partial:`, carry on with the others and say what is missing.
+| Search | Finds |
+|---|---|
+| `owner=USERNAME&status!=closed&order=changetime&desc=1` | Tickets assigned to the user |
+| `reporter=USERNAME&status!=closed&order=changetime&desc=1` | Tickets the user opened |
+| Timeline filtered to the user as author. When `complete` is false, call again with `continueWith` until the window is covered | Tickets the user commented on, where someone may have replied. The output is large and full of keyword edits, so filter it to events whose `text` holds a real comment and keep those ticket numbers |
+| `component=NAME&keywords~=dev-feedback&status!=closed&order=changetime&desc=1`, also with `2nd-opinion` and `needs-design-feedback` where they fit | Tickets asking for an opinion, for each component that recurs in the first two searches |
+
+These searches return no dates or comments, so a ticket being listed does not mean someone is waiting. Open the 10 most recently changed from each search, plus the tickets the user commented on, and check who spoke last and when. A ticket counts when a person asked something, or posted a patch or test result that needs a decision, after the user's last comment. Ignore bot comments and keyword-only changes, but do look at `linkedPullRequests`: a new PR is announced only by a bot. An open PR nobody has reviewed counts as an ask on a ticket the user owns. Check the newest comments on the PR too, since the user may have answered there. If a ticket and its linked PR both qualify, list them as one item.
+
+Trac cannot be searched for @mentions in comments, so a mention on a ticket the user has no other link to can be missed. Say so in one line.
+
+If a source fails or prints `Partial:`, carry on with the others and say what is missing. Never present a GitHub-only list as complete when Trac could not be reached.
 
 ## 3. Pick the top N
 
-The script sorts by date, not importance. Shortlist about twice the count, then open each thread and confirm that:
+Rank GitHub and Trac items together in one list. The script sorts by date, not importance. Shortlist about twice the count, then open each thread and confirm that:
 
 - the ask is real, is for the user, and is still open
 - the user has not already replied, there or in a linked PR or ticket. If they have and nothing new was asked, drop it
@@ -78,13 +93,13 @@ Within a level, prefer the person who has waited longest on work that is still a
 
 ## 4. Show the list, then the first item
 
-Start with a numbered list, most urgent first, one line each: linked reference, title, and who needs what. Mark private repositories. In the same message, continue with item 1.
+Start with one line on what was searched, for example "Searched all GitHub repos and Core Trac, last 90 days." Then give a numbered list, most urgent first, one line each: linked reference, title, and who needs what. Mark private repositories. In the same message, continue with item 1.
 
 Before presenting any item, read its full discussion, including inline review threads, plus the diff for a PR and any linked ticket that matters. Re-check its state when its turn comes, since it may have moved since the list was made.
 
 Each item has these parts:
 
-**[2 of 5] Title** - [owner/repo#123](url), by author
+**[2 of 5] Title** - [owner/repo#123](url) or [#12345](url) for Trac, by author
 
 1. **The ask:** who is asking, what they want from the user, and when they asked.
 2. **Underlying issue:** the problem in plain terms, with enough context that the user need not read the thread. Include any disagreement between reviewers, and who holds which view.
