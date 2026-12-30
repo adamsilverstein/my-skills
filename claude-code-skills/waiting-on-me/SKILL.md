@@ -32,7 +32,7 @@ Take these from the request and use the defaults for the rest. Don't ask.
 **GitHub.** Run the bundled script (Node 20+, authenticated `gh`). Unscoped, it can take over a minute, so allow a five-minute timeout. Write the output to a scratch file.
 
 ```bash
-node ~/.claude/skills/waiting-on-me/scripts/find-candidates.mjs [--since DAYS] [--repo OWNER/REPO] [--limit N] [--query "GITHUB SEARCH"]
+node ~/.claude/skills/waiting-on-me/scripts/find-candidates.mjs [--since DAYS] [--repo OWNER/REPO] [--kind pr|issue] [--limit N] [--query "GITHUB SEARCH"]
 ```
 
 It checks review requests and everything the user is involved in, and lists the threads where something came in after their last reply. `candidates` puts direct asks first, newest first. Each entry has up to three `asks`, each with who, when, a link and an excerpt:
@@ -40,7 +40,7 @@ It checks review requests and everything the user is involved in, and lists the 
 | `kind` | Meaning |
 |---|---|
 | `mention` | Someone @mentioned the user and they have not replied since |
-| `review-request` | Review still requested; `answeredSince: true` means the user has been active on the PR since the request |
+| `review-request` | Review still requested; `answeredSince: true` means the user has been active on the PR since the request. If `by` is the user, they added themselves, so nobody is necessarily waiting |
 | `review-request-likely-automatic` | Requested as the PR opened, usually by CODEOWNERS; weak evidence that a person is waiting |
 | `thread-reply` | A reply in an unresolved review thread the user took part in, or on their own PR |
 | `comment-since-my-last` | Later conversation, not addressed to the user |
@@ -64,6 +64,7 @@ The script sorts by date, not importance. Shortlist about twice the count, then 
 - the ask is real, is for the user, and is still open
 - the user has not already replied, there or in a linked PR or ticket. If they have and nothing new was asked, drop it
 - "thanks", "done" or a cc in passing is not counted as an ask
+- on the user's own PR, someone is waiting for an answer. Leave out review findings that need a code change; pr-status-review covers those
 
 Rank what survives by how much a reply would help:
 
@@ -86,7 +87,7 @@ Each item has these parts:
 
 1. **The ask:** who is asking, what they want from the user, and when they asked.
 2. **Underlying issue:** the problem in plain terms, with enough context that the user need not read the thread. Include any disagreement between reviewers, and who holds which view.
-3. **Suggested response:** ready to paste, concise and specific, in the user's voice (use the adams-voice skill if available). Put it in a code block so the markdown copies cleanly. Use Wiki Formatting for Trac. If it rests on a judgment call, say above the block what the call is and which way you lean. Don't have it claim testing or review the user has not done.
+3. **Suggested response:** ready to paste, concise and specific, in the user's voice (use the adams-voice skill if available). Put it in a code block so the markdown copies cleanly. Use Wiki Formatting for Trac. If it rests on a judgment call, say above the block what the call is and which way you lean. Don't have it claim testing or review the user has not done: "looks good to me" and an approval are the user's to give, so offer them above the block instead of writing them in. It is plain text without an attribution byline; if the user will paste it unedited, claude-attribution has the disclosed form.
 4. **Link:** straight to the comment or review thread to answer, not just the PR.
 
 Then stop and wait.

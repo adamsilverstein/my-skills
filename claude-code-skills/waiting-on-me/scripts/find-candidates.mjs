@@ -4,7 +4,7 @@
  *
  * Read-only. Needs Node 20+ and an authenticated `gh`. Prints JSON to stdout.
  *
- * Usage: node find-candidates.mjs [--since DAYS] [--repo OWNER/REPO] [--limit N] [--query "SEARCH"]
+ * Usage: node find-candidates.mjs [--since DAYS] [--repo OWNER/REPO] [--kind pr|issue] [--limit N] [--query "SEARCH"]
  *
  * Direct asks (a mention, a pending review request, a reply in your thread)
  * come first, then everything else, each newest first.
@@ -20,6 +20,7 @@ const { values: args } = parseArgs( {
 	options: {
 		since: { type: 'string', default: '90' },
 		repo: { type: 'string' },
+		kind: { type: 'string' },
 		limit: { type: 'string', default: '40' },
 		query: { type: 'string', multiple: true, default: [] },
 	},
@@ -28,6 +29,9 @@ const { values: args } = parseArgs( {
 const days = Number( args.since );
 if ( ! Number.isFinite( days ) || days <= 0 ) {
 	throw new Error( '--since must be a positive number of days' );
+}
+if ( args.kind && ! [ 'pr', 'issue' ].includes( args.kind ) ) {
+	throw new Error( '--kind must be pr or issue' );
 }
 const limit = Number( args.limit );
 if ( ! Number.isInteger( limit ) || limit <= 0 ) {
@@ -166,11 +170,15 @@ function assess( item, me ) {
 			add( 'comment-since-my-last', c );
 		}
 	}
-	// Each review thread is answered, or not, on its own.
+	// Each review thread is answered on its own, or by a later verdict of mine on the whole PR.
+	const myVerdict =
+		conversation
+			.filter( ( c ) => mine( c ) && [ 'APPROVED', 'CHANGES_REQUESTED' ].includes( c.state ) )
+			.at( -1 )?.createdAt ?? '';
 	for ( const thread of threads.filter( ( t ) => ! t.isResolved ) ) {
 		const at = thread.comments.findLastIndex( mine );
 		for ( const c of thread.comments.slice( at + 1 ) ) {
-			if ( isBot( c.author ) ) {
+			if ( isBot( c.author ) || c.createdAt <= myVerdict ) {
 				continue;
 			}
 			if ( mention.test( spoken( c.body ) ) ) {
@@ -212,7 +220,7 @@ const queries = [
 	`is:pr involves:@me ${ scope }`,
 	`is:pr reviewed-by:@me ${ scope }`,
 	`is:issue involves:@me ${ scope }`,
-];
+].filter( ( q ) => ! args.kind || q.startsWith( `is:${ args.kind } ` ) );
 const base = await Promise.all( queries.map( search ) );
 const extra = await Promise.all( args.query.map( ( q ) => search( `${ q } is:open archived:false` ) ) );
 
