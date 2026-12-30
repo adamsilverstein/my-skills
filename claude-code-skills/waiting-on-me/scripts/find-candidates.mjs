@@ -245,8 +245,12 @@ function assess( item, me, reviewRequested ) {
 		updatedAt: item.updatedAt,
 		myLastActivity: myLast,
 		lastHumanActivity: everything.filter( ( c ) => ! isBot( c.author ) ).at( -1 )?.createdAt ?? item.createdAt,
-		// The newest 40 of each list were read, so older asks may be missing.
-		truncated: [ item.comments, item.reviews, item.reviewThreads ].some( ( l ) => l?.totalCount > 40 ),
+		// The newest 40 of each list, and 15 of a resolved thread, were read, so older activity may be missing.
+		truncated:
+			[ item.comments, item.reviews, item.reviewThreads ].some( ( l ) => l?.totalCount > 40 ) ||
+			( item.reviewThreads?.nodes ?? [] ).some(
+				( t ) => t.comments.totalCount > t.comments.nodes.length
+			),
 		askCount: asks.length,
 		asks: shown.slice( 0, 3 ),
 	};
