@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+/**
+ * Lists open GitHub PRs and issues where someone may be waiting on you.
+ *
+ * Read-only. Needs Node 20+ and an authenticated `gh`. Prints JSON to stdout.
+ *
+ * Usage: node find-candidates.mjs [--since DAYS] [--repo OWNER/REPO] [--limit N] [--query "SEARCH"]
+ *
+ * Direct asks (a mention, a pending review request, a reply in your thread)
+ * come first, then everything else, each newest first.
+ *
+ * --query adds a GitHub search (repeatable), e.g. a label you maintain. Results
+ * where nobody has addressed you are listed apart, under `areas`.
+ */
+import { execFile } from 'node:child_process';
+import { parseArgs, promisify } from 'node:util';
+
+const run = promisify( execFile );
+const { values: args } = parseArgs( {
+	options: {
+		since: { type: 'string', default: '90' },
+		repo: { type: 'string' },
+		limit: { type: 'string', default: '40' },
+		query: { type: 'string', multiple: true, default: [] },
+	},
+} );
+
+const days = Number( args.since );
+if ( ! Number.isFinite( days ) || days <= 0 ) {
+	throw new Error( '--since must be a positive number of days' );
+}
+const limit = Number( args.limit );
+if ( ! Number.isInteger( limit ) || limit <= 0 ) {
+	throw new Error( '--limit must be a positive integer' );
+}
+const since = new Date( Date.now() - days * 864e5 ).toISOString().slice( 0, 10 );
+
+const COMMENT = 'url createdAt body author { login __typename }';
+const SEARCH = `query($q: String!, $after: String) {
+	viewer { login }
+	search(query: $q, type: ISSUE, first: 15, after: $after) {
+		issueCount
+		pageInfo { hasNextPage endCursor }
+		nodes {
+			__typename
+			... on Issue {
+				title url number updatedAt createdAt body
+				author { login __typename }
+				repository { nameWithOwner isPrivate }
+				labels(first: 10) { nodes { name } }
+				comments(last: 40) { totalCount nodes { ${ COMMENT } } }
+			}
+			... on PullRequest {
+				title url number updatedAt createdAt body isDraft reviewDecision
+				author { login __typename }
+				repository { nameWithOwner isPrivate }
+				labels(first: 10) { nodes { name } }
+				comments(last: 40) { totalCount nodes { ${ COMMENT } } }
+				reviews(last: 40) { totalCount nodes { state ${ COMMENT } } }
+				reviewThreads(last: 40) {
+					totalCount
+					nodes { isResolved comments(last: 15) { nodes { state ${ COMMENT } } } }
+				}
+				reviewRequests(first: 50) {
+					nodes { requestedReviewer { ... on User { login } } }
+				}
+				timelineItems(last: 50, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+					nodes {
+						... on ReviewRequestedEvent {
+							createdAt
+							actor { login }
+							requestedReviewer { ... on User { login } }
+						}
+					}
+				}
+			}
+		}
+	}
+}`;
+
+async function search( q ) {
+	const nodes = [];
+	let me, after, total;
+	do {
+		const flags = [ 'api', 'graphql', '-f', `query=${ SEARCH }`, '-f', `q=${ q }` ];
+		if ( after ) {
+			flags.push( '-f', `after=${ after }` );
+		}
+		const { stdout } = await run( 'gh', flags, { maxBuffer: 1 << 28 } );
+		const { viewer, search: page } = JSON.parse( stdout ).data;
+		me = viewer.login;
+		total = page.issueCount;
+		nodes.push( ...page.nodes );
+		after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+	} while ( after );
+	if ( nodes.length < total ) {
+		console.error( `Partial: got ${ nodes.length } of ${ total } for "${ q }". Narrow --since or --repo.` );
+	}
+	return { me, nodes };
+}
+
+// Quoted lines and code are not addressed to anyone.
+const spoken = ( body ) =>
+	( body ?? '' )
+		.replace( /<!--[\s\S]*?-->/g, '' )
+		.replace( /```[\s\S]*?```/g, '' )
+		.replace( /^\s*>.*$/gm, '' );
+const excerpt = ( body ) => spoken( body ).replace( /\s+/g, ' ' ).trim().slice( 0, 160 );
+const isBot = ( author ) => author?.__typename === 'Bot';
+// Your own unsubmitted review comes back too; nobody else has seen it.
+const submitted = ( c ) => c.state !== 'PENDING';
+// A reply inside a thread also creates an empty COMMENTED review, which answers nothing else.
+const isReply = ( c ) => c.state !== 'COMMENTED' || !! excerpt( c.body );
+const DIRECT = [ 'mention', 'review-request', 'thread-reply' ];
+const byDate = ( a, b ) => a.createdAt.localeCompare( b.createdAt );
+
+function assess( item, me ) {
+	const mine = ( c ) => c.author?.login === me;
+	const mention = new RegExp( `(^|[^\\w/])@${ me }(?![\\w-])`, 'i' );
+	const threads = ( item.reviewThreads?.nodes ?? [] ).map( ( t ) => ( {
+		isResolved: t.isResolved,
+		comments: t.comments.nodes.filter( submitted ),
+	} ) );
+	const conversation = [
+		...item.comments.nodes,
+		...( item.reviews?.nodes ?? [] ).filter( submitted ),
+	].sort( byDate );
+	const everything = [ ...conversation, ...threads.flatMap( ( t ) => t.comments ) ].sort( byDate );
+	const myLast = everything.filter( mine ).at( -1 )?.createdAt ?? null;
+	const isMine = item.author?.login === me;
+	const asks = [];
+	const add = ( kind, c ) =>
+		asks.push( { kind, by: c.author?.login ?? 'ghost', at: c.createdAt, url: c.url, text: excerpt( c.body ) } );
+
+	const requested = ( item.reviewRequests?.nodes ?? [] ).some(
+		( r ) => r.requestedReviewer?.login === me
+	);
+	if ( requested ) {
+		const event = ( item.timelineItems?.nodes ?? [] )
+			.filter( ( e ) => e.requestedReviewer?.login === me )
+			.at( -1 );
+		// CODEOWNERS requests fire when the PR opens or leaves draft, in the author's name.
+		const automatic =
+			!! event && new Date( event.createdAt ) - new Date( item.createdAt ) < 60e3;
+		asks.push( {
+			kind: automatic ? 'review-request-likely-automatic' : 'review-request',
+			by: event?.actor?.login ?? null,
+			at: event?.createdAt ?? null,
+			url: item.url,
+			answeredSince: !! ( event && myLast && myLast > event.createdAt ),
+		} );
+	}
+
+	if ( ! isMine && ! myLast && mention.test( spoken( item.body ) ) ) {
+		add( 'mention', item );
+	}
+	// In the main conversation, any later comment or verdict of mine counts as a reply.
+	const myLastInConversation = conversation.filter( ( c ) => mine( c ) && isReply( c ) ).at( -1 )?.createdAt ?? '';
+	for ( const c of conversation ) {
+		if ( mine( c ) || isBot( c.author ) || c.createdAt <= myLastInConversation || ! excerpt( c.body ) ) {
+			continue;
+		}
+		if ( mention.test( spoken( c.body ) ) ) {
+			add( 'mention', c );
+		} else if ( isMine || myLastInConversation ) {
+			add( 'comment-since-my-last', c );
+		}
+	}
+	// Each review thread is answered, or not, on its own.
+	for ( const thread of threads.filter( ( t ) => ! t.isResolved ) ) {
+		const at = thread.comments.findLastIndex( mine );
+		for ( const c of thread.comments.slice( at + 1 ) ) {
+			if ( isBot( c.author ) ) {
+				continue;
+			}
+			if ( mention.test( spoken( c.body ) ) ) {
+				add( 'mention', c );
+			} else if ( isMine || at >= 0 ) {
+				add( 'thread-reply', c );
+			}
+		}
+	}
+
+	const newestFirst = asks.sort( ( a, b ) => ( b.at ?? '' ).localeCompare( a.at ?? '' ) );
+	const direct = newestFirst.filter( ( a ) => DIRECT.includes( a.kind ) && ! a.answeredSince );
+	const shown = [ ...direct, ...newestFirst.filter( ( a ) => ! direct.includes( a ) ) ];
+	return {
+		ref: `${ item.repository.nameWithOwner }#${ item.number }`,
+		type: item.__typename === 'PullRequest' ? 'pr' : 'issue',
+		title: item.title,
+		url: item.url,
+		author: item.author?.login ?? 'ghost',
+		private: item.repository.isPrivate,
+		mine: isMine,
+		direct: direct.length > 0,
+		draft: item.isDraft ?? false,
+		reviewDecision: item.reviewDecision ?? null,
+		labels: item.labels.nodes.map( ( l ) => l.name ),
+		updatedAt: item.updatedAt,
+		myLastActivity: myLast,
+		lastHumanActivity: everything.filter( ( c ) => ! isBot( c.author ) ).at( -1 )?.createdAt ?? item.createdAt,
+		// The newest 40 of each list were read, so older asks may be missing.
+		truncated: [ item.comments, item.reviews, item.reviewThreads ].some( ( l ) => l?.totalCount > 40 ),
+		askCount: asks.length,
+		asks: shown.slice( 0, 3 ),
+	};
+}
+
+const scope = `is:open archived:false updated:>=${ since }${ args.repo ? ` repo:${ args.repo }` : '' }`;
+const queries = [
+	`is:pr review-requested:@me ${ scope }`,
+	`is:pr involves:@me ${ scope }`,
+	`is:pr reviewed-by:@me ${ scope }`,
+	`is:issue involves:@me ${ scope }`,
+];
+const base = await Promise.all( queries.map( search ) );
+const extra = await Promise.all( args.query.map( ( q ) => search( `${ q } is:open archived:false` ) ) );
+
+const found = new Map();
+for ( const { me, nodes } of base ) {
+	nodes.forEach( ( n ) => found.set( n.url, [ n, me ] ) );
+}
+for ( const { me, nodes } of extra ) {
+	nodes.forEach( ( n ) => found.set( n.url, [ n, me ] ) );
+}
+
+const assessed = [ ...found.values() ]
+	.map( ( entry ) => assess( ...entry ) )
+	.sort(
+		( a, b ) =>
+			b.direct - a.direct ||
+			( b.asks[ 0 ]?.at ?? b.updatedAt ).localeCompare( a.asks[ 0 ]?.at ?? a.updatedAt )
+	);
+const candidates = assessed.filter( ( c ) => c.askCount );
+const areaUrls = new Set( extra.flatMap( ( { nodes } ) => nodes.map( ( n ) => n.url ) ) );
+const areas = assessed.filter( ( c ) => ! c.askCount && areaUrls.has( c.url ) );
+console.log(
+	JSON.stringify(
+		{
+			since,
+			scanned: found.size,
+			matched: candidates.length,
+			candidates: candidates.slice( 0, limit ),
+			areas: areas.slice( 0, limit ),
+		},
+		null,
+		1
+	)
+);
