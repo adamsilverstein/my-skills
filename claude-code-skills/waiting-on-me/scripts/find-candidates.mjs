@@ -10,7 +10,8 @@
  * come first, then everything else, each newest first.
  *
  * --query adds a GitHub search (repeatable), e.g. a label you maintain. Results
- * where nobody has addressed you are listed apart, under `areas`.
+ * where nobody has addressed you are listed apart, under `areas`. --repo, --kind
+ * and --since apply to these searches too.
  */
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
@@ -63,17 +64,17 @@ const SEARCH = `query($q: String!, $after: String) {
 				reviews(last: 40) { totalCount nodes { state ${ COMMENT } } }
 				reviewThreads(last: 40) {
 					totalCount
-					nodes { isResolved comments(last: 15) { nodes { state ${ COMMENT } } } }
+					nodes { id isResolved comments(last: 15) { totalCount nodes { state ${ COMMENT } } } }
 				}
 				reviewRequests(first: 50) {
-					nodes { requestedReviewer { ... on User { login } } }
+					nodes { requestedReviewer { ... on User { login } ... on Team { combinedSlug } } }
 				}
 				timelineItems(last: 50, itemTypes: [REVIEW_REQUESTED_EVENT]) {
 					nodes {
 						... on ReviewRequestedEvent {
 							createdAt
 							actor { login }
-							requestedReviewer { ... on User { login } }
+							requestedReviewer { ... on User { login } ... on Team { combinedSlug } }
 						}
 					}
 				}
@@ -82,16 +83,45 @@ const SEARCH = `query($q: String!, $after: String) {
 	}
 }`;
 
+const THREAD = `query($id: ID!, $after: String) {
+	node(id: $id) {
+		... on PullRequestReviewThread {
+			comments(first: 100, after: $after) {
+				pageInfo { hasNextPage endCursor }
+				nodes { state ${ COMMENT } }
+			}
+		}
+	}
+}`;
+
+async function graphql( query, variables ) {
+	const flags = [ 'api', 'graphql', '-f', `query=${ query }` ];
+	for ( const [ name, value ] of Object.entries( variables ) ) {
+		if ( value ) {
+			flags.push( '-f', `${ name }=${ value }` );
+		}
+	}
+	const { stdout } = await run( 'gh', flags, { maxBuffer: 1 << 28 } );
+	return JSON.parse( stdout ).data;
+}
+
+// Your reply may be older than the newest 15 comments, so long open threads are read in full.
+async function completeThread( thread ) {
+	const nodes = [];
+	let after;
+	do {
+		const { comments } = ( await graphql( THREAD, { id: thread.id, after } ) ).node;
+		nodes.push( ...comments.nodes );
+		after = comments.pageInfo.hasNextPage ? comments.pageInfo.endCursor : null;
+	} while ( after );
+	thread.comments.nodes = nodes;
+}
+
 async function search( q ) {
 	const nodes = [];
 	let me, after, total;
 	do {
-		const flags = [ 'api', 'graphql', '-f', `query=${ SEARCH }`, '-f', `q=${ q }` ];
-		if ( after ) {
-			flags.push( '-f', `after=${ after }` );
-		}
-		const { stdout } = await run( 'gh', flags, { maxBuffer: 1 << 28 } );
-		const { viewer, search: page } = JSON.parse( stdout ).data;
+		const { viewer, search: page } = await graphql( SEARCH, { q, after } );
 		me = viewer.login;
 		total = page.issueCount;
 		nodes.push( ...page.nodes );
@@ -118,7 +148,7 @@ const isReply = ( c ) => c.state !== 'COMMENTED' || !! excerpt( c.body );
 const DIRECT = [ 'mention', 'review-request', 'thread-reply' ];
 const byDate = ( a, b ) => a.createdAt.localeCompare( b.createdAt );
 
-function assess( item, me ) {
+function assess( item, me, reviewRequested ) {
 	const mine = ( c ) => c.author?.login === me;
 	const mention = new RegExp( `(^|[^\\w/])@${ me }(?![\\w-])`, 'i' );
 	const threads = ( item.reviewThreads?.nodes ?? [] ).map( ( t ) => ( {
@@ -136,18 +166,26 @@ function assess( item, me ) {
 	const add = ( kind, c ) =>
 		asks.push( { kind, by: c.author?.login ?? 'ghost', at: c.createdAt, url: c.url, text: excerpt( c.body ) } );
 
-	const requested = ( item.reviewRequests?.nodes ?? [] ).some(
-		( r ) => r.requestedReviewer?.login === me
-	);
-	if ( requested ) {
+	const reviewers = ( item.reviewRequests?.nodes ?? [] ).map( ( r ) => r.requestedReviewer );
+	const personal = reviewers.some( ( r ) => r?.login === me );
+	// The search also matches requests to your teams. It does not say which team, so list them all.
+	const teams = reviewers.flatMap( ( r ) => r?.combinedSlug ?? [] );
+	if ( personal || reviewRequested ) {
 		const event = ( item.timelineItems?.nodes ?? [] )
-			.filter( ( e ) => e.requestedReviewer?.login === me )
+			.filter( ( { requestedReviewer: r } ) =>
+				personal ? r?.login === me : teams.includes( r?.combinedSlug )
+			)
 			.at( -1 );
 		// CODEOWNERS requests fire when the PR opens or leaves draft, in the author's name.
 		const automatic =
 			!! event && new Date( event.createdAt ) - new Date( item.createdAt ) < 60e3;
 		asks.push( {
-			kind: automatic ? 'review-request-likely-automatic' : 'review-request',
+			kind: ! personal
+				? 'team-review-request'
+				: automatic
+				? 'review-request-likely-automatic'
+				: 'review-request',
+			...( personal ? {} : { teams } ),
 			by: event?.actor?.login ?? null,
 			at: event?.createdAt ?? null,
 			url: item.url,
@@ -222,7 +260,24 @@ const queries = [
 	`is:issue involves:@me ${ scope }`,
 ].filter( ( q ) => ! args.kind || q.startsWith( `is:${ args.kind } ` ) );
 const base = await Promise.all( queries.map( search ) );
-const extra = await Promise.all( args.query.map( ( q ) => search( `${ q } is:open archived:false` ) ) );
+// GitHub ORs repeated `repo:` qualifiers, so only add the ones a query lacks, then check the results.
+const scoped = ( q ) =>
+	[
+		q,
+		'is:open archived:false',
+		args.kind && ! /\bis:(pr|issue)\b/.test( q ) && `is:${ args.kind }`,
+		args.repo && ! /\brepo:/.test( q ) && `repo:${ args.repo }`,
+		! /\bupdated:/.test( q ) && `updated:>=${ since }`,
+	]
+		.filter( Boolean )
+		.join( ' ' );
+const inScope = ( n ) =>
+	( ! args.kind || n.__typename === ( args.kind === 'pr' ? 'PullRequest' : 'Issue' ) ) &&
+	( ! args.repo || n.repository.nameWithOwner.toLowerCase() === args.repo.toLowerCase() ) &&
+	n.updatedAt.slice( 0, 10 ) >= since;
+const extra = ( await Promise.all( args.query.map( ( q ) => search( scoped( q ) ) ) ) ).map(
+	( { me, nodes } ) => ( { me, nodes: nodes.filter( inScope ) } )
+);
 
 const found = new Map();
 for ( const { me, nodes } of base ) {
@@ -232,8 +287,22 @@ for ( const { me, nodes } of extra ) {
 	nodes.forEach( ( n ) => found.set( n.url, [ n, me ] ) );
 }
 
+// One at a time: these are rare, and bursts trip GitHub's secondary rate limit.
+for ( const [ item ] of found.values() ) {
+	for ( const thread of item.reviewThreads?.nodes ?? [] ) {
+		if ( ! thread.isResolved && thread.comments.totalCount > thread.comments.nodes.length ) {
+			await completeThread( thread );
+		}
+	}
+}
+
+const requestedUrls = new Set(
+	base.flatMap( ( { nodes }, i ) =>
+		queries[ i ].includes( 'review-requested:' ) ? nodes.map( ( n ) => n.url ) : []
+	)
+);
 const assessed = [ ...found.values() ]
-	.map( ( entry ) => assess( ...entry ) )
+	.map( ( [ item, me ] ) => assess( item, me, requestedUrls.has( item.url ) ) )
 	.sort(
 		( a, b ) =>
 			b.direct - a.direct ||

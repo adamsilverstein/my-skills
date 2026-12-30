@@ -42,12 +42,13 @@ It checks review requests and everything the user is involved in, and lists the 
 | `mention` | Someone @mentioned the user and they have not replied since |
 | `review-request` | Review still requested; `answeredSince: true` means the user has been active on the PR since the request. If `by` is the user, they added themselves, so nobody is necessarily waiting |
 | `review-request-likely-automatic` | Requested as the PR opened, usually by CODEOWNERS; weak evidence that a person is waiting |
+| `team-review-request` | One of the user's teams was asked, not the user; `teams` lists every team requested. Weak evidence too |
 | `thread-reply` | A reply in an unresolved review thread the user took part in, or on their own PR |
 | `comment-since-my-last` | Later conversation, not addressed to the user |
 
 `matched` is the total before `--limit`. Raise the limit when it is well above the number shown and the list is too thin to fill the count.
 
-**Stalled discussions in areas the user maintains.** Pass a `--query` for each area; results where nobody has addressed the user appear under `areas`. Use areas the user named, or infer them from the repos and labels that recur in `candidates`. For example:
+**Stalled discussions in areas the user maintains.** Pass a `--query` for each area; results where nobody has addressed the user appear under `areas`. `--repo`, `--kind` and `--since` apply here too, so widen `--since` for discussions that stalled longer ago. Use areas the user named, or infer them from the repos and labels that recur in `candidates`. For example:
 
 ```bash
 --query 'repo:WordPress/gutenberg is:pr label:"[Feature] Media" updated:2026-10-01..2026-12-01'

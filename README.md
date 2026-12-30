@@ -33,7 +33,7 @@ Skills are reusable prompts and workflows that extend Claude Code's capabilities
 | [ci-fixer](./claude-code-skills/ci-fixer/SKILL.md) | Fix failing CI tests on PRs and monitor until all checks pass |
 | [plugin-compat-scan](./claude-code-skills/plugin-compat-scan/SKILL.md) | Test the top WordPress.org plugins against an upcoming release on a throwaway Hetzner server, report plugins that newly fatal, and always delete the server |
 | [pr-status-review](./claude-code-skills/pr-status-review/SKILL.md) | Review your open PRs in a status table (CI, mergeability, feedback) and suggest what to work on next; optionally sorts unanswered comments and failing CI checks with the Jev model |
-| [waiting-on-me](./claude-code-skills/waiting-on-me/SKILL.md) | Find the open PRs, issues and Trac tickets where your feedback would help someone most (top 5, or any number), then work through them one at a time with context and a suggested reply; never posts |
+| [waiting-on-me](./claude-code-skills/waiting-on-me/SKILL.md) | Find the open PRs, issues and Trac tickets where your feedback would help someone most (top 5, or any number), then work through them one at a time with context and a suggested reply; does not post automatically |
 | [commit](./claude-code-skills/commit/SKILL.md) | Create atomic commits with clear, descriptive messages following WordPress core style |
 | [web-performance-tuner](./claude-code-skills/web-performance-tuner/SKILL.md) | Diagnose and fix web performance issues with measurable validation |
 | [sandburg](./claude-code-skills/sandburg/SKILL.md) | Run and check a local Node web project end to end with Sandburg (its own dev server in a browser tab, Playwright checks), without installing anything in the project or taking a port |
